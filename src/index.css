@@ -11,6 +11,14 @@ body {
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  background: #111a2b;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
 }
 
 /* 藤蔓摇摆 */

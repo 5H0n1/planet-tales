@@ -11,10 +11,8 @@ export const URGENCY_LEVELS = [
 /** AI 完成凭证的审核状态 */
 export type VerifyStatus = 'pending' | 'passed' | 'failed'
 
-/** 完成凭证：用户上传的图片 + AI 审核结果 */
+/** 完成凭证：只保存审核结果，不保存用户上传的图片 */
 export interface Proof {
-  /** base64 图片（不带 data: 前缀，压缩后的 JPEG） */
-  image: string
   status: VerifyStatus
   /** AI 评语（通过理由或不通过原因） */
   reason: string
@@ -30,6 +28,8 @@ export interface Task {
   dueDate: string | null
   /** 紧急程度：0 普通 / 1 紧急 / 2 特急 */
   urgency: Urgency
+  /** 创建任务时锁定的难度，避免临近截止时奖励发生变化 */
+  difficulty: number
   status: TaskStatus
   completedAt: string | null
   /** 已因逾期扣除繁荣度的月份（YYYY-MM），每月只扣一次 */
@@ -51,6 +51,7 @@ export function prosperityPercent(p: number): number {
 /** 完成难度（1-5 级）：完成时间越紧、紧急程度越高，难度越大 */
 export const DIFF_NAMES = ['简单', '普通', '困难', '艰难', '史诗']
 export const COINS_BY_DIFFICULTY = [6, 10, 15, 22, 30] // 各难度完成奖励（星球币）
+export const PROSPERITY_BY_DIFFICULTY = [15, 25, 40, 60, 85] // 各难度完成奖励（繁荣度）
 
 export function difficultyOf(dueDate: string | null, urgency: Urgency): number {
   let base = 0
@@ -59,6 +60,18 @@ export function difficultyOf(dueDate: string | null, urgency: Urgency): number {
     base = days <= 1 ? 3 : days <= 3 ? 2 : days <= 7 ? 1 : 0
   }
   return Math.min(5, Math.max(1, base + urgency + 1))
+}
+
+/** 本地日期键，避免 UTC 转换把亚洲时区的日期推到前一天 */
+export function localDateKey(value: Date | string = new Date()): string {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export function localMonthKey(value: Date | string = new Date()): string {
+  return localDateKey(value).slice(0, 7)
 }
 
 /** 繁荣度阶段阈值（点）：0 / >0 / 300 / 600 / 1000 */

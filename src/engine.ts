@@ -1,5 +1,5 @@
 import type { Task } from './types'
-import { isOverdue } from './types'
+import { isOverdue, localDateKey, localMonthKey } from './types'
 
 /** 稳定哈希：同一任务 id 永远得到同一位置 */
 function hash(str: string): number {
@@ -77,7 +77,7 @@ export interface TreeLike {
 export function computeTrees(tasks: Task[], monthKey: string): TreeLike[] {
   return tasks.flatMap((t): TreeLike[] => {
     const { lat, lng } = taskLatLng(t.id)
-    const doneThisMonth = t.status === 'done' && !!t.completedAt && t.completedAt.slice(0, 7) === monthKey
+    const doneThisMonth = t.status === 'done' && !!t.completedAt && localMonthKey(t.completedAt) === monthKey
     if (doneThisMonth) {
       // 树颜色：按完成顺序在绿系里轮换（旧标签字段不再强制使用）
       const hue = 100 + Math.round(hash(t.id + '#hue') * 30) // 100~130 绿系
@@ -102,27 +102,28 @@ export interface PlanetStats {
   week: DayCount[]
 }
 
-function dateOf(iso: string): string {
-  return iso.slice(0, 10)
-}
-
 /** 统计引擎：近 7 天完成数 + 连续完成天数 */
 export function computeStats(tasks: Task[]): PlanetStats {
   const doneTasks = tasks.filter((t) => t.status === 'done' && t.completedAt)
-  const doneDates = new Set(doneTasks.map((t) => dateOf(t.completedAt!)))
+  const doneCounts = new Map<string, number>()
+  doneTasks.forEach((task) => {
+    const key = localDateKey(task.completedAt!)
+    doneCounts.set(key, (doneCounts.get(key) ?? 0) + 1)
+  })
+  const doneDates = new Set(doneCounts.keys())
 
   const week: DayCount[] = []
   for (let i = 6; i >= 0; i--) {
     const d = new Date()
     d.setDate(d.getDate() - i)
-    const key = d.toISOString().slice(0, 10)
-    week.push({ label: `${d.getMonth() + 1}/${d.getDate()}`, count: doneDates.has(key) ? 1 : 0 })
+    const key = localDateKey(d)
+    week.push({ label: `${d.getMonth() + 1}/${d.getDate()}`, count: doneCounts.get(key) ?? 0 })
   }
 
   let streak = 0
   const cursor = new Date()
-  if (!doneDates.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1)
-  while (doneDates.has(cursor.toISOString().slice(0, 10))) {
+  if (!doneDates.has(localDateKey(cursor))) cursor.setDate(cursor.getDate() - 1)
+  while (doneDates.has(localDateKey(cursor))) {
     streak++
     cursor.setDate(cursor.getDate() - 1)
   }

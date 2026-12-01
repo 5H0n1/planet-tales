@@ -55,7 +55,7 @@ export default function Warehouse() {
                 <button
                   onClick={() => handlePlace(item.id)}
                   disabled={full}
-                  className={`mt-1 w-full rounded-lg py-1 text-[11px] font-bold transition ${
+                  className={`mt-1 min-h-9 w-full rounded-lg py-1 text-[11px] font-bold transition ${
                     placing
                       ? 'bg-[#E26D6D]/80 text-white hover:bg-[#E26D6D]'
                       : full

@@ -3,7 +3,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 
 /** 所有镜面 GLB 资产 id（public/models/<id>.glb） */
-export const MODEL_IDS = [
+const MODEL_IDS = [
   'planet', 'seed', 'tree', 'dead',
   'flower', 'lantern', 'windmill', 'rainbow', 'crystal', 'meteor',
   'moon', 'castle', 'dragon', 'aurora', 'sun',

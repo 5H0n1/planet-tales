@@ -1,33 +1,53 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Task, Urgency } from './types'
-import { ALBUM_ENTRIES, ALL_ITEMS, COINS_BY_DIFFICULTY, OVERDUE_PENALTY, PROSPERITY_MAX, SHOP_STOCK, difficultyOf } from './types'
+import {
+  ALBUM_ENTRIES,
+  ALL_ITEMS,
+  COINS_BY_DIFFICULTY,
+  OVERDUE_PENALTY,
+  PROSPERITY_BY_DIFFICULTY,
+  PROSPERITY_MAX,
+  SHOP_STOCK,
+  difficultyOf,
+  localDateKey,
+} from './types'
 import { monthKeyNow } from './engine'
 
 function today(offsetDays = 0): string {
   const d = new Date()
   d.setDate(d.getDate() + offsetDays)
-  return d.toISOString().slice(0, 10)
+  return localDateKey(d)
 }
 
-/** 首次打开时的示例任务：让星球一出生就有故事（本月完成 3 件，无逾期） */
+const MAX_PROOF_RETRIES = 3
+
+/** 首次打开时的示例任务：让星球一出生就有故事 */
 function seedTasks(): Task[] {
-  const mk = (id: string, title: string, status: Task['status'], dueOffset: number, doneDaysAgo: number | null, urgency: Urgency = 0): Task => ({
+  const mk = (
+    id: string,
+    title: string,
+    status: Task['status'],
+    dueOffset: number,
+    difficulty: number,
+    urgency: Urgency = 0,
+  ): Task => ({
     id,
     title,
     tag: '',
     dueDate: today(dueOffset),
     urgency,
+    difficulty,
     status,
-    completedAt: doneDaysAgo === null ? null : today(-doneDaysAgo),
+    completedAt: status === 'done' ? new Date().toISOString() : null,
     penaltyMonth: null,
   })
   return [
-    mk('seed-1', '完成开题报告', 'done', -3, 2, 1),
-    mk('seed-2', '跑步 3 公里', 'done', -1, 1, 0),
-    mk('seed-3', '整理毕设资料', 'done', 0, 0, 0),
-    mk('seed-4', '读一章《设计心理学》', 'pending', 2, null, 0),
-    mk('seed-5', '给导师发进度邮件', 'pending', 1, null, 2),
+    mk('seed-1', '完成开题报告', 'done', -3, 3, 1),
+    mk('seed-2', '跑步 3 公里', 'done', -1, 2, 0),
+    mk('seed-3', '整理毕设资料', 'done', 0, 1, 0),
+    mk('seed-4', '读一章《设计心理学》', 'pending', 2, 1, 0),
+    mk('seed-5', '给导师发进度邮件', 'pending', 1, 4, 2),
   ]
 }
 
@@ -72,6 +92,8 @@ interface PlanetState {
   inventory: Record<string, number>
   /** 已解锁（已领取奖励）的图鉴条目 */
   albumClaimed: string[]
+  /** 完成方式：默认信任完成，可主动切换为 AI 挑战 */
+  verificationMode: 'trust' | 'ai'
   /** 演示模式：强制 AI 审核走本地模拟结果（答辩不依赖外部 API） */
   forceMockAI: boolean
   /** 自由放置模式：非空时显示网格辅助线，点击星球表面选择落点 */
@@ -81,12 +103,11 @@ interface PlanetState {
   addTask: (title: string, dueDate: string | null, urgency: Urgency) => void
   completeTask: (id: string, half?: boolean) => void
   /** 提交完成凭证：进入 AI 审核中状态 */
-  submitProof: (id: string, image: string) => void
+  submitProof: (id: string) => void
   /** AI 审核结果落库：通过则完成并发放星球币 */
   resolveProof: (id: string, passed: boolean, reason: string) => void
   /** 诚实声明：3 次审核未过后手动完成，半额奖励 */
   honestComplete: (id: string) => void
-  undoTask: (id: string) => void
   removeTask: (id: string) => void
   penalizeOverdue: () => void
   buyItem: (itemId: string) => void
@@ -95,6 +116,7 @@ interface PlanetState {
   setPlacingItem: (itemId: string | null) => void
   setSoundOn: (on: boolean) => void
   setTheme: (t: 'day' | 'night') => void
+  setVerificationMode: (mode: 'trust' | 'ai') => void
   setPlanetName: (name: string) => void
   setEntered: (v: boolean) => void
   setPanelOpen: (v: boolean) => void
@@ -117,6 +139,47 @@ function settleAlbum(s: Pick<PlanetState, 'prosperity' | 'albumClaimed' | 'inven
   return changed ? { albumClaimed: claimed, inventory, coins } : {}
 }
 
+function rewardFor(task: Task, half = false) {
+  const index = Math.max(0, Math.min(4, task.difficulty - 1))
+  const factor = half ? 0.5 : 1
+  return {
+    coins: Math.ceil(COINS_BY_DIFFICULTY[index] * factor),
+    prosperity: Math.ceil(PROSPERITY_BY_DIFFICULTY[index] * factor),
+  }
+}
+
+function finishTask(
+  s: PlanetState,
+  id: string,
+  options: { half?: boolean; proof?: Task['proof']; honestCompleted?: boolean } = {},
+) {
+  const task = s.tasks.find((t) => t.id === id)
+  if (!task || task.status === 'done') return s
+  const reward = rewardFor(task, options.half)
+  const prosperity = Math.min(PROSPERITY_MAX, s.prosperity + reward.prosperity)
+  const next = {
+    coins: s.coins + reward.coins,
+    prosperity,
+    monthStats: {
+      ...s.monthStats,
+      done: s.monthStats.done + 1,
+      coins: s.monthStats.coins + reward.coins,
+    },
+    tasks: s.tasks.map((t) =>
+      t.id === id
+        ? {
+            ...t,
+            status: 'done' as const,
+            completedAt: new Date().toISOString(),
+            proof: options.proof ?? t.proof,
+            honestCompleted: options.honestCompleted,
+          }
+        : t,
+    ),
+  }
+  return { ...s, ...next, ...settleAlbum({ ...s, ...next }) }
+}
+
 export const usePlanetStore = create<PlanetState>()(
   persist(
     (set) => ({
@@ -125,13 +188,14 @@ export const usePlanetStore = create<PlanetState>()(
       panelOpen: true,
       tasks: seedTasks(),
       monthKey: monthKeyNow(),
-      prosperity: 0,
+      prosperity: 80,
       placedItems: [],
       monthHistory: {},
-      monthStats: { ...EMPTY_MONTH },
-      coins: 30,
+      monthStats: { ...EMPTY_MONTH, prosperity: 80, done: 3, coins: 31 },
+      coins: 31,
       inventory: { flower: 2 },
       albumClaimed: [],
+      verificationMode: 'trust',
       forceMockAI: false,
       soundOn: true,
       theme: 'night',
@@ -146,6 +210,7 @@ export const usePlanetStore = create<PlanetState>()(
               tag: '',
               dueDate,
               urgency,
+              difficulty: difficultyOf(dueDate, urgency),
               status: 'pending',
               completedAt: null,
               penaltyMonth: null,
@@ -153,81 +218,59 @@ export const usePlanetStore = create<PlanetState>()(
           ],
         })),
 
-      // 完成：星球币按完成难度发放（越紧急、时间越紧，奖励越多）；half 为诚实声明半额
+      // 完成任务是核心成长行为：同时获得星球币与繁荣度；half 为诚实声明半额
       completeTask: (id, half = false) =>
+        set((s) => finishTask(s, id, { half })),
+
+      // 提交凭证：只记录次数与状态，图片仅在弹窗内存中存在
+      submitProof: (id) =>
         set((s) => {
           const task = s.tasks.find((t) => t.id === id)
-          if (!task || task.status === 'done') return s
-          const full = COINS_BY_DIFFICULTY[difficultyOf(task.dueDate, task.urgency) - 1]
-          const reward = half ? Math.ceil(full / 2) : full
+          if (!task || task.status === 'done' || (task.proof?.retries ?? 0) >= MAX_PROOF_RETRIES) return s
           return {
-            coins: s.coins + reward,
-            monthStats: { ...s.monthStats, done: s.monthStats.done + 1, coins: s.monthStats.coins + reward },
             tasks: s.tasks.map((t) =>
-              t.id === id ? { ...t, status: 'done' as const, completedAt: new Date().toISOString() } : t,
+              t.id === id
+                ? {
+                    ...t,
+                    proof: {
+                      status: 'pending' as const,
+                      reason: '',
+                      retries: (t.proof?.retries ?? 0) + 1,
+                    },
+                  }
+                : t,
             ),
           }
         }),
-
-      // 提交凭证：图片入库存为审核中
-      submitProof: (id, image) =>
-        set((s) => ({
-          tasks: s.tasks.map((t) =>
-            t.id === id
-              ? { ...t, proof: { image, status: 'pending' as const, reason: '', retries: (t.proof?.retries ?? 0) + 1 } }
-              : t,
-          ),
-        })),
 
       // AI 审核结果：通过 → 完成 + 评语；不通过 → 记录原因，可重试
       resolveProof: (id, passed, reason) =>
         set((s) => {
           const task = s.tasks.find((t) => t.id === id)
           if (!task || task.status === 'done') return s
-          const proof = task.proof ? { ...task.proof, status: passed ? ('passed' as const) : ('failed' as const), reason } : undefined
+          const proof = task.proof
+            ? { ...task.proof, status: passed ? ('passed' as const) : ('failed' as const), reason }
+            : undefined
           if (!passed) return { tasks: s.tasks.map((t) => (t.id === id ? { ...t, proof } : t)) }
-          const full = COINS_BY_DIFFICULTY[difficultyOf(task.dueDate, task.urgency) - 1]
-          return {
-            coins: s.coins + full,
-            monthStats: { ...s.monthStats, done: s.monthStats.done + 1, coins: s.monthStats.coins + full },
-            tasks: s.tasks.map((t) =>
-              t.id === id ? { ...t, status: 'done' as const, completedAt: new Date().toISOString(), proof } : t,
-            ),
-          }
+          return finishTask(s, id, { proof })
         }),
 
       // 诚实声明：审核 3 次未过后手动完成，半额奖励
       honestComplete: (id) =>
         set((s) => {
           const task = s.tasks.find((t) => t.id === id)
-          if (!task || task.status === 'done') return s
-          const full = COINS_BY_DIFFICULTY[difficultyOf(task.dueDate, task.urgency) - 1]
-          const reward = Math.ceil(full / 2)
-          return {
-            coins: s.coins + reward,
-            monthStats: { ...s.monthStats, done: s.monthStats.done + 1, coins: s.monthStats.coins + reward },
-            tasks: s.tasks.map((t) =>
-              t.id === id
-                ? { ...t, status: 'done' as const, completedAt: new Date().toISOString(), honestCompleted: true }
-                : t,
-            ),
-          }
+          if (
+            !task ||
+            task.status === 'done' ||
+            (task.proof?.retries ?? 0) < MAX_PROOF_RETRIES
+          ) return s
+          return finishTask(s, id, { half: true, honestCompleted: true })
         }),
 
-      // 撤销完成：币与繁荣度均不回退，同时清除凭证记录
-      undoTask: (id) =>
-        set((s) => ({
-          tasks: s.tasks.map((t) => {
-            if (t.id !== id) return t
-            const { proof: _p, honestCompleted: _h, ...rest } = t
-            return { ...rest, status: 'pending' as const, completedAt: null }
-          }),
-        })),
-
-      // 删除任务：不影响任何数值
+      // 已完成任务是成长记录，不允许删除；待办任务可正常删除
       removeTask: (id) =>
         set((s) => ({
-          tasks: s.tasks.filter((t) => t.id !== id),
+          tasks: s.tasks.filter((t) => t.id !== id || t.status === 'done'),
           placedItems: s.placedItems.filter((p) => p.taskId !== id),
         })),
 
@@ -282,23 +325,40 @@ export const usePlanetStore = create<PlanetState>()(
       setPlacingItem: (itemId) => set({ placingItemId: itemId }),
       setSoundOn: (on) => set({ soundOn: on }),
       setTheme: (t) => set({ theme: t }),
+      setVerificationMode: (mode) => set({ verificationMode: mode }),
       setPlanetName: (name) => set({ planetName: name }),
       setEntered: (v) => set({ entered: v }),
       setPanelOpen: (v) => set({ panelOpen: v }),
     }),
     {
       name: 'planet-tales-v4',
-      version: 4,
+      version: 5,
       migrate: (persisted) => {
         const s = persisted as any
-        // v3 → v4：任务补 urgency 字段；monthHistory 从纯数字升级为完整月度统计
-        s.tasks = (s.tasks ?? []).map((t: any) => ({ urgency: 0, ...t }))
+        // v5：锁定任务难度、移除历史 base64 凭证图片、增加可选完成模式
+        s.tasks = (s.tasks ?? []).map((t: any) => {
+          const urgency = t.urgency ?? 0
+          const proof = t.proof
+            ? {
+                status: t.proof.status ?? 'failed',
+                reason: t.proof.reason ?? '',
+                retries: t.proof.retries ?? 0,
+              }
+            : undefined
+          return {
+            ...t,
+            urgency,
+            difficulty: t.difficulty ?? difficultyOf(t.dueDate ?? null, urgency),
+            proof,
+          }
+        })
         const hist: Record<string, MonthRecord> = {}
         for (const [k, v] of Object.entries(s.monthHistory ?? {})) {
           hist[k] = typeof v === 'number' ? { ...EMPTY_MONTH, prosperity: v as number } : (v as MonthRecord)
         }
         s.monthHistory = hist
         s.monthStats = { ...EMPTY_MONTH, ...(s.monthStats ?? {}) }
+        s.verificationMode = s.verificationMode === 'ai' ? 'ai' : 'trust'
         return s
       },
     },
@@ -402,8 +462,9 @@ if (params.get('demo') === 'broken') {
         id: 'demo-broken-1',
         title: '逾期的演示任务',
         tag: '',
-        dueDate: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+        dueDate: localDateKey(new Date(Date.now() - 86400000)),
         urgency: 2,
+        difficulty: 5,
         status: 'pending',
         completedAt: null,
         penaltyMonth: null,

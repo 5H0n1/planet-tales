@@ -48,17 +48,18 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
   const soundOn = usePlanetStore((s) => s.soundOn)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const [phase, setPhase] = useState<Phase>(task.proof ? 'preview' : 'pick')
-  const [image, setImage] = useState<string | null>(task.proof?.image ?? null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(
-    task.proof ? `data:image/jpeg;base64,${task.proof.image}` : null,
+  const [phase, setPhase] = useState<Phase>(
+    (task.proof?.retries ?? 0) >= MAX_RETRIES ? 'failed' : 'pick',
   )
+  const [image, setImage] = useState<string | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [reason, setReason] = useState(task.proof?.status === 'failed' ? task.proof.reason : '')
   const [notice, setNotice] = useState('')
   const retries = task.proof?.retries ?? 0
+  const canRetry = retries < MAX_RETRIES
 
   const pickFile = async (file: File | undefined) => {
-    if (!file) return
+    if (!file || !canRetry) return
     setNotice('')
     setReason('')
     try {
@@ -72,9 +73,9 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
   }
 
   const submit = async () => {
-    if (!image || phase === 'checking') return
+    if (!image || phase === 'checking' || !canRetry) return
     setPhase('checking')
-    submitProof(task.id, image)
+    submitProof(task.id)
 
     let verdict: { passed: boolean; reason: string }
     if (forceMockAI) {
@@ -123,12 +124,12 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
   }
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#2D3142]/45 p-4 backdrop-blur-sm">
-      <div className="flex w-full flex-col gap-3 rounded-xl bg-white/95 p-4 shadow-xl">
+    <div className="absolute inset-0 z-20 flex items-center justify-center rounded-t-2xl bg-[#243229]/55 p-3 backdrop-blur-sm sm:rounded-2xl sm:p-4">
+      <div className="flex max-h-full w-full flex-col gap-3 overflow-y-auto rounded-xl bg-[#F9FBF8] p-4 shadow-xl">
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-sm font-bold text-[#2D3142]">完成凭证 · AI 审核</h3>
-            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#8A90A0]">任务：{task.title}</p>
+            <h3 className="text-sm font-bold text-[#243229]">AI 完成挑战</h3>
+            <p className="mt-0.5 line-clamp-2 text-[11px] text-[#758078]">任务：{task.title}</p>
           </div>
           {phase !== 'checking' && (
             <button onClick={onClose} aria-label="关闭" className="text-[#C8CED9] transition hover:text-[#2D3142]">✕</button>
@@ -141,7 +142,7 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
             className="flex flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-[#C8CED9] bg-white/60 px-4 py-8 text-[#8A90A0] transition hover:border-[#7BC96F] hover:text-[#5FA854]"
           >
             <span className="text-3xl">📷</span>
-            <span className="text-xs font-semibold">拍照或上传完成凭证</span>
+            <span className="text-xs font-semibold">拍照或上传挑战凭证</span>
             <span className="text-[10px]">照片、截图都可以，AI 会帮你确认</span>
           </button>
         )}
@@ -160,7 +161,7 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
         {phase === 'passed' && (
           <div className="flex flex-col items-center gap-1.5 rounded-lg bg-[#7BC96F]/15 px-3 py-4 text-center">
             <span className="text-2xl">✅</span>
-            <p className="text-xs font-bold text-[#5FA854]">审核通过，星球币已到账！</p>
+            <p className="text-xs font-bold text-[#5FA854]">审核通过，繁荣度与星球币已到账</p>
             <p className="text-[10px] text-[#8A90A0]">{reason}</p>
           </div>
         )}
@@ -199,9 +200,9 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
             )}
             <button
               onClick={phase === 'pick' ? () => fileRef.current?.click() : submit}
-              disabled={phase === 'preview' && !image}
+              disabled={!canRetry || (phase === 'preview' && !image)}
               className={`rounded-lg px-4 py-2 text-xs font-bold text-white shadow transition ${
-                phase === 'pick' || image ? 'bg-[#7BC96F] hover:bg-[#6AB75E]' : 'bg-[#C8CED9]'
+                canRetry && (phase === 'pick' || image) ? 'bg-[#5EAD68] hover:bg-[#4C9858]' : 'bg-[#C8CED9]'
               }`}
             >
               {phase === 'pick' ? '选择图片' : '提交 AI 审核'}
@@ -211,19 +212,20 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
 
         {phase === 'failed' && (
           <div className="flex gap-2">
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="flex-1 rounded-lg bg-[#7BC96F] px-3 py-2 text-xs font-bold text-white shadow transition hover:bg-[#6AB75E]"
-            >
-              重新上传（剩 {MAX_RETRIES - retries} 次）
-            </button>
-            {retries >= MAX_RETRIES && (
+            {canRetry ? (
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="min-h-11 flex-1 rounded-lg bg-[#5EAD68] px-3 py-2 text-xs font-bold text-white shadow transition hover:bg-[#4C9858]"
+              >
+                重新上传（剩 {MAX_RETRIES - retries} 次）
+              </button>
+            ) : (
               <button
                 onClick={honest}
-                title="以诚信担保完成，星球币减半"
-                className="rounded-lg bg-white/80 px-3 py-2 text-xs font-semibold text-[#B07840] shadow-sm transition hover:bg-white"
+                title="以诚信担保完成，奖励减半"
+                className="min-h-11 flex-1 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#A66835] shadow-sm transition hover:bg-[#FFF8F1]"
               >
-                ⚖️ 诚实声明（半额）
+                诚实声明完成（半额）
               </button>
             )}
           </div>
@@ -231,7 +233,7 @@ export default function ProofModal({ task, onClose }: { task: Task; onClose: () 
 
         {phase === 'pick' && (
           <p className="text-center text-[10px] text-[#A6ACBC]">
-            每张任务每月可提交 {MAX_RETRIES} 次；始终无法通过可诚实声明完成（半额奖励）
+            图片会发送给 AI 服务完成本次判断，但不会写入 localStorage 或项目文件。每项任务最多提交 {MAX_RETRIES} 次。
           </p>
         )}
       </div>

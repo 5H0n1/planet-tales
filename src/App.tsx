@@ -27,7 +27,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#1B2440]">
+    <div className="relative h-[100dvh] min-h-[100dvh] w-screen overflow-hidden bg-[#111A2B]">
       <div className="absolute inset-0">
         <PlanetScene idle={idleNow} broken={entered && broken} />
       </div>
@@ -44,26 +44,29 @@ export default function App() {
 
       {/* 任务面板：收起 / 待机 / 主页时平滑淡出 */}
       <div
-        className={`pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center p-4 transition-all duration-500 ${
-          showPanel ? 'translate-x-0 opacity-100' : 'translate-x-8 opacity-0'
+        aria-hidden={!showPanel}
+        className={`absolute inset-x-0 bottom-0 z-10 flex items-end transition-all duration-500 sm:inset-y-0 sm:right-0 sm:left-auto sm:bottom-auto sm:items-center sm:p-4 ${
+          showPanel
+            ? 'translate-y-0 opacity-100 sm:translate-x-0'
+            : 'pointer-events-none translate-y-8 opacity-0 sm:translate-x-8 sm:translate-y-0'
         }`}
       >
         <TaskPanel />
       </div>
 
-      {/* 收起后的侧边标签：点击唤回面板 */}
+      {/* 收起后的入口：移动端为底部按钮，桌面端为右侧标签 */}
       <div
-        className={`absolute top-1/2 right-0 z-10 -translate-y-1/2 transition-all duration-500 ${
-          showTab ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-4 opacity-0'
+        className={`absolute right-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 translate-x-1/2 transition-all duration-500 sm:top-1/2 sm:right-0 sm:bottom-auto sm:translate-x-0 sm:-translate-y-1/2 ${
+          showTab ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-4 opacity-0 sm:translate-x-4 sm:translate-y-0'
         }`}
       >
         <button
           onClick={() => setPanelOpen(true)}
           aria-label="展开任务面板"
-          className="pointer-events-auto flex flex-col items-center gap-1.5 rounded-l-2xl border-y border-l border-white/40 bg-white/60 py-4 pr-2.5 pl-2 shadow-xl backdrop-blur-xl transition hover:bg-white/80"
+          className="pointer-events-auto flex min-h-12 items-center gap-2 rounded-full border border-white/45 bg-[#F7FAF6]/90 px-5 py-2 text-[#243229] shadow-xl backdrop-blur-xl transition hover:bg-white sm:min-h-0 sm:flex-col sm:rounded-l-xl sm:rounded-r-none sm:border-r-0 sm:px-2.5 sm:py-4"
         >
           <span className="text-sm">🌿</span>
-          <span className="text-[11px] font-semibold tracking-widest text-[#2D3142]" style={{ writingMode: 'vertical-rl' }}>
+          <span className="text-xs font-semibold sm:text-[11px] sm:[writing-mode:vertical-rl]">
             任务清单
           </span>
           {pendingCount > 0 && (
@@ -90,25 +93,25 @@ export default function App() {
 
       {/* 操作提示 ↔ 放置提示 ↔ 待机提示，交叉淡入淡出 */}
       <div
-        className={`pointer-events-none absolute bottom-4 left-4 z-10 rounded-full bg-black/25 px-4 py-1.5 text-[11px] backdrop-blur transition-all duration-1000 ${
+        className={`pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/35 px-4 py-1.5 text-[11px] whitespace-nowrap backdrop-blur transition-all duration-1000 sm:bottom-4 sm:left-4 sm:translate-x-0 ${
           uiHidden || placingItemId ? 'opacity-0' : 'text-white/70 opacity-100'
-        }`}
+        } ${showPanel ? 'bottom-[calc(72dvh+0.75rem)]' : 'bottom-20'}`}
       >
-        拖拽旋转 · 滚轮缩放 · 点击树木查看任务
+        拖拽旋转 · 双指缩放 · 点击树木查看任务
       </div>
       <div
-        className={`pointer-events-none absolute bottom-4 left-4 z-10 rounded-full bg-[#7BC96F]/85 px-4 py-1.5 text-[11px] font-semibold text-white backdrop-blur transition-all duration-500 ${
+        className={`pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#4C9858]/90 px-4 py-1.5 text-[11px] font-semibold whitespace-nowrap text-white backdrop-blur transition-all duration-500 sm:bottom-4 sm:left-4 sm:translate-x-0 ${
           placingItemId && !uiHidden ? 'opacity-100' : 'opacity-0'
-        }`}
+        } ${showPanel ? 'bottom-[calc(72dvh+0.75rem)]' : 'bottom-20'}`}
       >
-        📍 移动选择落点 · 点击放置 · Esc / 点空白取消
+        移动选择落点 · 点击放置 · Esc / 点空白取消
       </div>
       <div
-        className={`pointer-events-none absolute bottom-4 left-4 z-10 rounded-full bg-black/25 px-4 py-1.5 text-[11px] backdrop-blur transition-all duration-1000 ${
+        className={`pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/35 px-4 py-1.5 text-[11px] whitespace-nowrap backdrop-blur transition-all duration-1000 sm:bottom-4 sm:left-4 sm:translate-x-0 ${
           idleNow ? 'text-white/60 opacity-100' : 'opacity-0'
         }`}
       >
-        🌙 待机中 · 动一动鼠标回到星球
+        待机中 · 触碰屏幕回到星球
       </div>
     </div>
   )

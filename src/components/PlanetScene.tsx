@@ -21,6 +21,7 @@ function ChromeEnv() {
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl)
     const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    // oxlint-disable-next-line react/immutability -- Three.js scene state is intentionally configured by this effect.
     scene.environment = env
     return () => {
       scene.environment = null
@@ -28,6 +29,23 @@ function ChromeEnv() {
       pmrem.dispose()
     }
   }, [gl, scene])
+  return null
+}
+
+function SceneFraming({ mobile }: { mobile: boolean }) {
+  const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
+  useEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return
+    if (mobile) {
+      camera.position.set(0, 1.4, 7.4)
+      camera.lookAt(0, -1.15, 0)
+    } else {
+      camera.position.set(0, 2.2, 6.2)
+      camera.lookAt(0, 0, 0)
+    }
+    camera.updateProjectionMatrix()
+  }, [camera, mobile, size.height, size.width])
   return null
 }
 
@@ -82,12 +100,12 @@ function PlanetSurface({
         onPlaceClick(lat, lng)
       }}
     >
-      {/* 液态铬镜面：按阶段染色反射 */}
+      {/* 半哑光生态金属：保留未来感，同时让树木与任务反馈更清晰 */}
       <meshStandardMaterial
         color={broken ? '#7A3030' : planetColorByStage(stage)}
-        metalness={broken ? 0.85 : 0.96}
-        roughness={broken ? 0.35 : 0.1}
-        envMapIntensity={broken ? 0.7 : 1.15}
+        metalness={broken ? 0.7 : 0.52}
+        roughness={broken ? 0.42 : 0.34}
+        envMapIntensity={broken ? 0.65 : 0.88}
       />
     </mesh>
   )
@@ -351,10 +369,10 @@ function Fireflies({ count = 70 }: { count?: number }) {
     const arr = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
       const { lat, lng } = {
-        lat: Math.random() * 140 - 70,
-        lng: Math.random() * 360 - 180,
+        lat: seeded(i, 17) * 140 - 70,
+        lng: seeded(i, 43) * 360 - 180,
       }
-      const [x, y, z] = latLngToXYZ(lat, lng, R * (1.25 + Math.random() * 0.5))
+      const [x, y, z] = latLngToXYZ(lat, lng, R * (1.25 + seeded(i, 91) * 0.5))
       arr.set([x, y, z], i * 3)
     }
     return arr
@@ -376,6 +394,11 @@ function Fireflies({ count = 70 }: { count?: number }) {
   )
 }
 
+function seeded(index: number, salt: number): number {
+  const x = Math.sin((index + 1) * 12.9898 + salt * 78.233) * 43758.5453
+  return x - Math.floor(x)
+}
+
 export default function PlanetScene({ idle = false, broken = false }: { idle?: boolean; broken?: boolean }) {
   const tasks = usePlanetStore((s) => s.tasks)
   const monthKey = usePlanetStore((s) => s.monthKey)
@@ -387,9 +410,17 @@ export default function PlanetScene({ idle = false, broken = false }: { idle?: b
   const setPlacingItem = usePlanetStore((s) => s.setPlacingItem)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoverLL, setHoverLL] = useState<{ lat: number; lng: number } | null>(null)
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 639px)').matches)
   const trees = useMemo(() => computeTrees(tasks, monthKey), [tasks, monthKey])
   const stage = stageOfProsperity(prosperity)
   const night = theme === 'night'
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 639px)')
+    const update = () => setMobile(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
 
   // Esc 取消放置模式
   useEffect(() => {
@@ -411,6 +442,7 @@ export default function PlanetScene({ idle = false, broken = false }: { idle?: b
       }}
     >
       <ChromeEnv />
+      <SceneFraming mobile={mobile} />
       <color attach="background" args={[night ? '#1B2440' : '#9FD1F5']} />
       {night && <Stars radius={40} depth={20} count={1200} factor={3} saturation={0} fade speed={0.5} />}
       <ambientLight intensity={night ? 0.45 : 0.75} color={night ? '#B9C4FF' : '#FFF4E0'} />
@@ -454,6 +486,7 @@ export default function PlanetScene({ idle = false, broken = false }: { idle?: b
         enablePan={false}
         minDistance={3.2}
         maxDistance={12}
+        target={mobile ? [0, -1.15, 0] : [0, 0, 0]}
         autoRotate={!broken && !placingItemId}
         autoRotateSpeed={idle ? 2.6 : 0.6}
       />

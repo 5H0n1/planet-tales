@@ -10,7 +10,7 @@ export default function Shop() {
   return (
     <div className="flex flex-col gap-3 overflow-y-auto" style={{ maxHeight: '52vh' }}>
       <p className="rounded-xl bg-white/60 px-3 py-2 text-[11px] leading-relaxed text-[#8A90A0]">
-        完成任务赚取星球币 🪙，在这里购买装饰物。买到的物品存放在仓库，完成任务时放置到星球上可增加繁荣度。
+        完成任务会直接培育星球并赚取星球币。这里的装饰物用于个性化布置，也会带来少量额外繁荣度。
       </p>
       <ul className="grid grid-cols-2 gap-2">
         {SHOP_STOCK.map((item) => {
@@ -32,7 +32,7 @@ export default function Shop() {
               <button
                 onClick={() => buyItem(item.id)}
                 disabled={!affordable}
-                className={`mt-0.5 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                className={`mt-0.5 min-h-9 rounded-full px-3 py-1 text-[10px] font-bold transition ${
                   affordable
                     ? 'bg-[#FFD66B] text-[#7A5B16] shadow hover:bg-[#F5C94C]'
                     : 'cursor-not-allowed bg-[#E4E8F0] text-[#A6ACBC]'

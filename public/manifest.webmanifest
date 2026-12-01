@@ -1,0 +1,20 @@
+{
+  "name": "星球物语 · Planet Tales",
+  "short_name": "星球物语",
+  "description": "把任务完成转化为一颗持续生长的 3D 生态星球。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111A2B",
+  "theme_color": "#111A2B",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
